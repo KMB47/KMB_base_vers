@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Lease Ledger Prototype (Local)</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:#f4f6f8; margin:0; padding:18px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+  header h1 { font-size:18px; margin:0; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  section { background:#fff; border:1px solid #d0d7de; border-radius:10px; padding:14px; margin-bottom:14px; }
+  h2 { margin:0 0 10px 0; font-size:15px; }
+  label { display:block; margin-top:8px; font-size:13px; color:#1f2328; }
+  input, select, button { font:inherit; }
+  input, select { margin-top:4px; padding:8px 10px; border:1px solid #d0d7de; border-radius:8px; background:#fff; min-width:220px; }
+  button { padding:8px 10px; border:1px solid #d0d7de; background:#f6f8fa; border-radius:8px; cursor:pointer; }
+  button:hover { background:#eef1f4; }
+  button.danger { border-color:#ffb4b4; background:#fff5f5; }
+  button.danger:hover { background:#ffecec; }
+  small { color:#57606a; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:14px; }
+  @media (max-width: 900px){ .grid { grid-template-columns: 1fr; } }
+  table { border-collapse:collapse; width:100%; margin-top:10px; }
+  th, td { border:1px solid #d0d7de; padding:8px; text-align:left; font-size:13px; }
+  th { background:#f6f8fa; }
+  .docs a { display:inline-block; margin:4px 0; }
+  .pill { display:inline-block; padding:2px 8px; border:1px solid #d0d7de; border-radius:999px; font-size:12px; color:#57606a; }
+  .toastWrap { position:fixed; right:14px; bottom:14px; display:flex; flex-direction:column; gap:10px; max-width:360px; z-index:9999; }
+  .toast { background:#fff; border:1px solid #d0d7de; border-left-width:6px; border-radius:10px; padding:10px 12px; box-shadow:0 10px 20px rgba(0,0,0,.08); }
+  .toast .t { font-weight:700; font-size:13px; }
+  .toast .m { font-size:12px; color:#57606a; margin-top:3px; }
+  .toast.ok { border-left-color:#2da44e; }
+  .toast.warn { border-left-color:#bf8700; }
+  .toast.bad { border-left-color:#cf222e; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Lease Ledger Prototype <span class="pill">Local-only</span></h1>
+  <div class="row">
+    <button id="btnExport">Export JSON</button>
+    <button id="btnImport">Import JSON</button>
+    <button id="btnReset" class="danger">Reset</button>
+  </div>
+</header>
+
+<div class="grid">
+  <section>
+    <h2>Property</h2>
+    <div class="row">
+      <div>
+        <label>Name
+          <input id="propName" placeholder="e.g., Alpha House" />
+        </label>
+      </div>
+      <div class="row" style="align-self:flex-end;">
+        <button id="btnAddProperty">Add Property</button>
+        <button id="btnDelProperty" class="danger">Delete Selected</button>
+      </div>
+    </div>
+
+    <label>Selected property
+      <select id="propSelect"></select>
+    </label>
+
+    <label>Attach document (stored locally)
+      <input id="propFile" type="file" />
+    </label>
+    <div class="docs" id="propertyDocs"><small>No documents.</small></div>
+  </section>
+
+  <section>
+    <h2>Unit</h2>
+    <div class="row">
+      <div>
+        <label>Name
+          <input id="unitName" placeholder="e.g., Unit 1" />
+        </label>
+      </div>
+      <div class="row" style="align-self:flex-end;">
+        <button id="btnAddUnit">Add Unit</button>
+        <button id="btnDelUnit" class="danger">Delete Selected</button>
+      </div>
+    </div>
+
+    <label>Selected unit
+      <select id="unitSelect"></select>
+    </label>
+
+    <label>Attach document (stored locally)
+      <input id="unitFile" type="file" />
+    </label>
+    <div class="docs" id="unitDocs"><small>No documents.</small></div>
+  </section>
+
+  <section>
+    <h2>Tenant</h2>
+    <div class="row">
+      <div>
+        <label>Name
+          <input id="tenantName" placeholder="e.g., Jordan Tenant" />
+        </label>
+      </div>
+      <div class="row" style="align-self:flex-end;">
+        <button id="btnAddTenant">Add Tenant</button>
+        <button id="btnDelTenant" class="danger">Delete Selected</button>
+      </div>
+    </div>
+
+    <label>Selected tenant
+      <select id="tenantSelect"></select>
+    </label>
+
+    <label>Attach document (stored locally)
+      <input id="tenantFile" type="file" />
+    </label>
+    <div class="docs" id="tenantDocs"><small>No documents.</small></div>
+  </section>
+
+  <section>
+    <h2>Lease</h2>
+    <div class="row">
+      <button id="btnAddLease">Create Lease (selected Unit + Tenant)</button>
+      <button id="btnDelLease" class="danger">Delete Selected</button>
+    </div>
+
+    <label>Selected lease
+      <select id="leaseSelect"></select>
+    </label>
+
+    <small>Notes: Leases are linked to one Unit and one Tenant. Ledger entries are stored per lease.</small>
+  </section>
+</div>
+
+<section>
+  <h2>Lease Ledger</h2>
+
+  <div class="row">
+    <div>
+      <label>Description
+        <input id="entryDesc" placeholder="e.g., Rent Jan 2026" />
+      </label>
+    </div>
+    <div>
+      <label>Amount
+        <input id="entryAmount" type="number" step="0.01" placeholder="0.00" />
+      </label>
+    </div>
+    <div>
+      <label>Type
+        <select id="entryType">
+          <option value="charge">Charge</option>
+          <option value="payment">Payment</option>
+        </select>
+      </label>
+    </div>
+    <div class="row" style="align-self:flex-end;">
+      <button id="btnPostEntry">Post Entry</button>
+      <button id="btnExportLedger">Export Ledger CSV</button>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Description</th>
+        <th>Charge</th>
+        <th>Payment</th>
+        <th>Balance</th>
+      </tr>
+    </thead>
+    <tbody id="ledgerRows"></tbody>
+  </table>
+
+  <small>Balance is calculated as cumulative (charges − payments) in display order.</small>
+</section>
+
+<div class="toastWrap" id="toasts"></div>
+
+<script>
+(() => {
+  const STORAGE = "lease-ledger-proto.v1";
+
+  const byId = (id) => document.getElementById(id);
+
+  // ---------- State ----------
+  const initialState = () => ({
+    properties: [],
+    units: [],
+    tenants: [],
+    leases: [],
+    docs: { property: {}, unit: {}, tenant: {} }, // docs[type][entityId] = [{name,data}]
+    ledger: {} // ledger[leaseId] = [{dateISO, desc, charge, payment}]
+  });
+
+  let state = loadState();
+
+  function loadState() {
+    const raw = localStorage.getItem(STORAGE);
+    if (!raw) return initialState();
+    try {
+      const parsed = JSON.parse(raw);
+      // basic hardening
+      return {
+        ...initialState(),
+        ...parsed,
+        docs: { property: {}, unit: {}, tenant: {}, ...(parsed.docs || {}) },
+        ledger: parsed.ledger || {}
+      };
+    } catch {
+      return initialState();
+    }
+  }
+
+  function save() {
+    localStorage.setItem(STORAGE, JSON.stringify(state));
+  }
+
+  function uid() {
+    const buf = new Uint8Array(8);
+    crypto.getRandomValues(buf);
+    return Array.from(buf).map(b => b.toString(16).padStart(2,"0")).join("");
+  }
+
+  // ---------- CRUD ----------
+  function addProperty() {
+    const name = byId("propName").value.trim();
+    if (!name) return toast("warn", "Missing name", "Enter a property name.");
+    state.properties.push({ id: uid(), name });
+    byId("propName").value = "";
+    save();
+    renderAll();
+    toast("ok", "Property added", name);
+  }
+
+  function addUnit() {
+    const propertyId = byId("propSelect").value;
+    if (!propertyId) return toast("warn", "Select property", "Choose a property first.");
+    const name = byId("unitName").value.trim();
+    if (!name) return toast("warn", "Missing name", "Enter a unit name.");
+    state.units.push({ id: uid(), name, propertyId });
+    byId("unitName").value = "";
+    save();
+    renderAll();
+    toast("ok", "Unit added", name);
+  }
+
+  function addTenant() {
+    const name = byId("tenantName").value.trim();
+    if (!name) return toast("warn", "Missing name", "Enter a tenant name.");
+    state.tenants.push({ id: uid(), name });
+    byId("tenantName").value = "";
+    save();
+    renderAll();
+    toast("ok", "Tenant added", name);
+  }
+
+  function addLease() {
+    const unitId = byId("unitSelect").value;
+    const tenantId = byId("tenantSelect").value;
+    if (!unitId || !tenantId) return toast("warn", "Select unit & tenant", "Choose both before creating a lease.");
+
+    const id = uid();
+    state.leases.push({ id, unitId, tenantId });
+    state.ledger[id] = [];
+    save();
+    renderAll();
+    byId("leaseSelect").value = id;
+    renderLedger();
+    toast("ok", "Lease created", `Lease ${id.slice(0,6)}`);
+  }
+
+  // ---------- Ledger ----------
+  function postEntry() {
+    const leaseId = byId("leaseSelect").value;
+    if (!leaseId) return toast("warn", "Select lease", "Choose a lease first.");
+
+    const desc = byId("entryDesc").value.trim();
+    const amt = Number(byId("entryAmount").value);
+    const type = byId("entryType").value;
+
+    if (!desc) return toast("warn", "Missing description", "Enter a description.");
+    if (!Number.isFinite(amt) || amt <= 0) return toast("warn", "Invalid amount", "Enter a positive amount.");
+
+    const entry = {
+      dateISO: new Date().toISOString(),
+      desc,
+      charge: type === "charge" ? amt : 0,
+      payment: type === "payment" ? amt : 0
+    };
+
+    state.ledger[leaseId] = state.ledger[leaseId] || [];
+    state.ledger[leaseId].push(entry);
+
+    byId("entryDesc").value = "";
+    byId("entryAmount").value = "";
+    save();
+    renderLedger();
+    toast("ok", "Posted", `${type === "charge" ? "Charge" : "Payment"}: ${amt}`);
+  }
+
+  // ---------- Documents ----------
+  function attachDoc(type, file) {
+    if (!file) return;
+
+    const entityId = currentEntityId(type);
+    if (!entityId) return toast("warn", "Select item", `Select a ${type} first.`);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.docs[type][entityId] = state.docs[type][entityId] || [];
+      state.docs[type][entityId].push({ name: file.name, data: reader.result });
+      save();
+      renderDocs(type);
+      toast("ok", "Document added", file.name);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function currentEntityId(type) {
+    if (type === "property") return byId("propSelect").value;
+    if (type === "unit") return byId("unitSelect").value;
+    if (type === "tenant") return byId("tenantSelect").value;
+    return "";
+  }
+
+  // ---------- Deletions with safeguards ----------
+  function deleteProperty() {
+    const id = byId("propSelect").value;
+    if (!id) return toast("warn", "Select property", "Choose a property to delete.");
+
+    const units = state.units.filter(u => u.propertyId === id);
+    if (units.length) {
+      const ok = confirm(
+        `This property has ${units.length} unit(s).\n\n` +
+        `Cascade delete property AND its units, leases, ledgers, and documents?`
+      );
+      if (!ok) return;
+      units.forEach(u => cascadeDeleteUnit(u.id));
+    }
+
+    delete state.docs.property[id];
+    state.properties = state.properties.filter(p => p.id !== id);
+
+    save();
+    renderAll();
+    toast("warn", "Property deleted", `Deleted property ${id.slice(0,6)}`);
+  }
+
+  function deleteUnit() {
+    const id = byId("unitSelect").value;
+    if (!id) return toast("warn", "Select unit", "Choose a unit to delete.");
+
+    const leases = state.leases.filter(l => l.unitId === id);
+    if (leases.length) {
+      const ok = confirm(
+        `This unit has ${leases.length} lease(s).\n\n` +
+        `Cascade delete unit AND its leases, ledgers, and documents?`
+      );
+      if (!ok) return;
+      cascadeDeleteUnit(id);
+    } else {
+      delete state.docs.unit[id];
+      state.units = state.units.filter(u => u.id !== id);
+    }
+
+    save();
+    renderAll();
+    toast("warn", "Unit deleted", `Deleted unit ${id.slice(0,6)}`);
+  }
+
+  function deleteTenant() {
+    const id = byId("tenantSelect").value;
+    if (!id) return toast("warn", "Select tenant", "Choose a tenant to delete.");
+
+    const leases = state.leases.filter(l => l.tenantId === id);
+    if (leases.length) {
+      const ok = confirm(
+        `This tenant is linked to ${leases.length} lease(s).\n\n` +
+        `Cascade delete tenant AND their leases and ledgers? (Units/properties remain.)`
+      );
+      if (!ok) return;
+
+      leases.forEach(l => cascadeDeleteLease(l.id));
+      state.leases = state.leases.filter(l => l.tenantId !== id);
+    }
+
+    delete state.docs.tenant[id];
+    state.tenants = state.tenants.filter(t => t.id !== id);
+
+    save();
+    renderAll();
+    toast("warn", "Tenant deleted", `Deleted tenant ${id.slice(0,6)}`);
+  }
+
+  function deleteLease() {
+    const id = byId("leaseSelect").value;
+    if (!id) return toast("warn", "Select lease", "Choose a lease to delete.");
+
+    const ok = confirm("Delete this lease and its ledger?");
+    if (!ok) return;
+
+    state.leases = state.leases.filter(l => l.id !== id);
+    cascadeDeleteLease(id);
+
+    save();
+    renderAll();
+    toast("warn", "Lease deleted", `Deleted lease ${id.slice(0,6)}`);
+  }
+
+  function cascadeDeleteUnit(unitId) {
+    const leases = state.leases.filter(l => l.unitId === unitId);
+    leases.forEach(l => cascadeDeleteLease(l.id));
+    state.leases = state.leases.filter(l => l.unitId !== unitId);
+
+    delete state.docs.unit[unitId];
+    state.units = state.units.filter(u => u.id !== unitId);
+  }
+
+  function cascadeDeleteLease(leaseId) {
+    delete state.ledger[leaseId];
+  }
+
+  // ---------- Export / Import / Reset ----------
+  function exportJSON() {
+    const payload = JSON.stringify(state, null, 2);
+    downloadText(`lease-ledger-export-${new Date().toISOString().slice(0,10)}.json`, payload, "application/json");
+    toast("ok", "Exported", "JSON exported.");
+  }
+
+  async function importJSON() {
+    const file = await pickFile(".json,application/json");
+    if (!file) return;
+
+    const text = await file.text();
+    try {
+      const parsed = JSON.parse(text);
+      // migrate/harden minimally
+      state = {
+        ...initialState(),
+        ...parsed,
+        docs: { property: {}, unit: {}, tenant: {}, ...(parsed.docs || {}) },
+        ledger: parsed.ledger || {}
+      };
+      save();
+      renderAll();
+      toast("ok", "Imported", "State imported successfully.");
+    } catch {
+      toast("bad", "Import failed", "Invalid JSON.");
+    }
+  }
+
+  function resetAll() {
+    const ok = confirm("Reset local data? This clears everything stored in this browser.");
+    if (!ok) return;
+    state = initialState();
+    save();
+    renderAll();
+    toast("warn", "Reset", "Local data cleared.");
+  }
+
+  // ---------- CSV Export ----------
+  function exportLedgerCSV() {
+    const leaseId = byId("leaseSelect").value;
+    if (!leaseId) return toast("warn", "Select lease", "Choose a lease first.");
+
+    const lease = state.leases.find(l => l.id === leaseId);
+    const unit = lease ? state.units.find(u => u.id === lease.unitId) : null;
+    const tenant = lease ? state.tenants.find(t => t.id === lease.tenantId) : null;
+
+    const entries = state.ledger[leaseId] || [];
+    let bal = 0;
+
+    const lines = [];
+    lines.push([
+      "LeaseId","Unit","Tenant","Date","Description","Charge","Payment","Balance"
+    ].map(csvCell).join(","));
+
+    for (const e of entries) {
+      bal += (e.charge || 0) - (e.payment || 0);
+      lines.push([
+        leaseId,
+        unit?.name || "",
+        tenant?.name || "",
+        new Date(e.dateISO).toLocaleString(),
+        e.desc || "",
+        e.charge ? e.charge.toFixed(2) : "",
+        e.payment ? e.payment.toFixed(2) : "",
+        bal.toFixed(2)
+      ].map(csvCell).join(","));
+    }
+
+    downloadText(`lease-ledger-${leaseId.slice(0,6)}.csv`, lines.join("\n"), "text/csv");
+    toast("ok", "Exported", "Ledger CSV exported.");
+  }
+
+  function csvCell(v) {
+    const s = String(v ?? "");
+    if (/[",\n]/.test(s)) return `"${s.replaceAll('"','""')}"`;
+    return s;
+  }
+
+  // ---------- Rendering ----------
+  function renderAll() {
+    renderSelect(byId("propSelect"), state.properties, (p) => p.name);
+    renderSelect(
+      byId("unitSelect"),
+      state.units.filter(u => !byId("propSelect").value || u.propertyId === byId("propSelect").value),
+      (u) => u.name
+    );
+    renderSelect(byId("tenantSelect"), state.tenants, (t) => t.name);
+
+    // Lease list labels include unit + tenant for clarity
+    const leases = state.leases.map(l => {
+      const unit = state.units.find(u => u.id === l.unitId);
+      const tenant = state.tenants.find(t => t.id === l.tenantId);
+      return {
+        id: l.id,
+        label: `Lease ${l.id.slice(0,6)} — ${unit?.name || "?"} / ${tenant?.name || "?"}`
+      };
+    });
+
+    renderSelect(byId("leaseSelect"), leases, (x) => x.label);
+
+    renderDocs("property");
+    renderDocs("unit");
+    renderDocs("tenant");
+    renderLedger();
+  }
+
+  function renderSelect(sel, items, labelFn) {
+    const prev = sel.value;
+    sel.innerHTML = `<option value=""></option>`;
+    for (const item of items) {
+      const opt = document.createElement("option");
+      opt.value = item.id;
+      opt.textContent = labelFn(item);
+      sel.appendChild(opt);
+    }
+    // restore selection if still exists
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+  }
+
+  function renderDocs(type) {
+    const entityId = currentEntityId(type);
+    const wrap = byId(type + "Docs");
+
+    wrap.innerHTML = "";
+
+    if (!entityId) {
+      wrap.innerHTML = `<small>Select a ${type} to view documents.</small>`;
+      return;
+    }
+
+    const docs = state.docs[type][entityId] || [];
+    if (!docs.length) {
+      wrap.innerHTML = `<small>No documents.</small>`;
+      return;
+    }
+
+    for (const d of docs) {
+      const a = document.createElement("a");
+      a.href = d.data;
+      a.download = d.name;
+      a.textContent = d.name;
+      wrap.appendChild(a);
+      wrap.appendChild(document.createElement("br"));
+    }
+  }
+
+  function renderLedger() {
+    const leaseId = byId("leaseSelect").value;
+    const tbody = byId("ledgerRows");
+    tbody.innerHTML = "";
+
+    if (!leaseId) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td colspan="5"><small>Select a lease to view the ledger.</small></td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+
+    const entries = state.ledger[leaseId] || [];
+    if (!entries.length) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td colspan="5"><small>No entries yet.</small></td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+
+    let bal = 0;
+    for (const e of entries) {
+      bal += (e.charge || 0) - (e.payment || 0);
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${escapeHtml(new Date(e.dateISO).toLocaleString())}</td>
+        <td>${escapeHtml(e.desc || "")}</td>
+        <td>${e.charge ? e.charge.toFixed(2) : ""}</td>
+        <td>${e.payment ? e.payment.toFixed(2) : ""}</td>
+        <td>${bal.toFixed(2)}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  // ---------- Utilities ----------
+  function toast(level, title, message) {
+    const wrap = byId("toasts");
+    const div = document.createElement("div");
+    div.className = `toast ${level}`;
+    div.innerHTML = `<div class="t">${escapeHtml(title)}</div><div class="m">${escapeHtml(message)}</div>`;
+    wrap.appendChild(div);
+    setTimeout(() => div.remove(), 6000);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  function downloadText(filename, text, mime) {
+    const blob = new Blob([text], { type: mime });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function pickFile(accept) {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = accept;
+      input.onchange = () => resolve(input.files?.[0] ?? null);
+      input.click();
+    });
+  }
+
+  // ---------- Event bindings ----------
+  byId("btnAddProperty").addEventListener("click", addProperty);
+  byId("btnDelProperty").addEventListener("click", deleteProperty);
+
+  byId("btnAddUnit").addEventListener("click", addUnit);
+  byId("btnDelUnit").addEventListener("click", deleteUnit);
+
+  byId("btnAddTenant").addEventListener("click", addTenant);
+  byId("btnDelTenant").addEventListener("click", deleteTenant);
+
+  byId("btnAddLease").addEventListener("click", addLease);
+  byId("btnDelLease").addEventListener("click", deleteLease);
+
+  byId("btnPostEntry").addEventListener("click", postEntry);
+  byId("btnExportLedger").addEventListener("click", exportLedgerCSV);
+
+  byId("btnExport").addEventListener("click", exportJSON);
+  byId("btnImport").addEventListener("click", importJSON);
+  byId("btnReset").addEventListener("click", resetAll);
+
+  // selection changes should refresh dependent renders
+  byId("propSelect").addEventListener("change", () => { renderAll(); });
+  byId("unitSelect").addEventListener("change", () => { renderDocs("unit"); });
+  byId("tenantSelect").addEventListener("change", () => { renderDocs("tenant"); });
+  byId("leaseSelect").addEventListener("change", renderLedger);
+
+  // doc uploads
+  byId("propFile").addEventListener("change", (e) => attachDoc("property", e.target.files?.[0]));
+  byId("unitFile").addEventListener("change", (e) => attachDoc("unit", e.target.files?.[0]));
+  byId("tenantFile").addEventListener("change", (e) => attachDoc("tenant", e.target.files?.[0]));
+
+  // initial render
+  renderAll();
+})();
+</script>
+
+</body>
+</html>
